@@ -78,104 +78,79 @@ void instruction_partition(unsigned instruction, unsigned *op, unsigned *r1, uns
 /* 15 Points */
 int instruction_decode(unsigned op, struct_controls *controls)
 {
+    controls->RegDst = 0;
+    controls->ALUOp = 0;
+    controls->Jump = 0;
+    controls->Branch = 0;
+    controls->MemRead = 0;
+    controls->MemtoReg = 0;
+    controls->MemWrite = 0;
+    controls->ALUSrc = 0;
+    controls->RegWrite = 0;
+
+    // ALUOp = 2 for r type
 
     switch (op)
     {
-    case 8:
-        // addition or "don't care"
-        controls->RegDst = 0;
-        controls->ALUOp = 0;
-        controls->Jump = 0;
-        controls->Branch = 0;
-        controls->MemRead = 0;
-        controls->MemtoReg = 0;
-        controls->MemWrite = 0;
+    case 0x8:
+        // addi
         controls->ALUSrc = 1;
         controls->RegWrite = 1;
         break;
-    case 0:
-        // subtraction
+    case 0x0:
+        // r type
         controls->RegDst = 1;
         controls->ALUOp = 7;
-        controls->Jump = 0;
-        controls->Branch = 0;
-        controls->MemRead = 0;
-        controls->MemtoReg = 0;
-        controls->MemWrite = 0;
-        controls->ALUSrc = 1;
         controls->RegWrite = 1;
         break;
-    case 34:
-        // set less than opperation
-        controls->RegDst = 1;
-        controls->ALUOp = 1;
-        controls->Jump = 0;
-        controls->Branch = 0;
-        controls->MemRead = 0;
-        controls->MemtoReg = 0;
-        controls->MemWrite = 1;
-        controls->ALUSrc = 1;
-        controls->RegWrite = 1;
-        break;
-    case 43:
-        // set less than unsigned opperation
-        controls->RegDst = 0;
-        controls->ALUOp = 0;
-        controls->Jump = 0;
-        controls->Branch = 0;
-        controls->MemRead = 0;
-        controls->MemtoReg = 0;
-        controls->MemWrite = 1;
-        controls->ALUSrc = 1;
-        controls->RegWrite = 0;
-        break;
-    case 35:
+    case 0x23:
         // load word
-        controls->RegDst = 0;
-        controls->ALUOp = 0;
-        controls->Jump = 0;
-        controls->Branch = 0;
         controls->MemRead = 1;
-        controls->MemtoReg = 1;
-        controls->MemWrite = 0;
-        controls->ALUSrc = 1;
-        controls->RegWrite = 1;
-        break;
-    case 4:
-        // or operation
-        controls->RegDst = 2;
-        controls->ALUOp = 1;
-        controls->Jump = 0;
-        controls->Branch = 1;
-        controls->MemRead = 0;
-        controls->MemtoReg = 2;
-        controls->MemWrite = 0;
-        controls->ALUSrc = 0;
-        controls->RegWrite = 0;
-        break;
-    case 2:
-        // shift b left by 16 bits
-        controls->RegDst = 0;
-        controls->ALUOp = 0;
-        controls->Jump = 1;
-        controls->Branch = 0;
-        controls->MemRead = 0;
-        controls->MemtoReg = 0;
         controls->MemWrite = 1;
-        controls->ALUSrc = 0;
-        controls->RegWrite = 0;
-        break;
-    case 15:
-        // R-type instruction
-        controls->RegDst = 0;
-        controls->ALUOp = 6;
-        controls->Jump = 0;
-        controls->Branch = 0;
-        controls->MemRead = 0;
-        controls->MemtoReg = 0;
-        controls->MemWrite = 0;
         controls->ALUSrc = 1;
         controls->RegWrite = 1;
+        break;
+    case 0x2b:
+        // store word
+        controls->MemWrite = 1;
+        controls->RegDst = 2;
+        controls->ALUSrc = 1;
+        controls->MemtoReg = 2;
+        break;
+    case 0xf:
+        // load upper immediate
+        controls->ALUSrc = 1;
+        controls->ALUOp = 6;
+        controls->RegWrite = 1;
+        break;
+    case 0x4:
+        // branching
+        controls->RegDst = 2;
+        controls->ALUOp = 1; // branching requires subtraction
+        controls->Branch = 1;
+        controls->MemtoReg = 2;
+        controls->ALUSrc = 2;
+        break;
+    case 0xa:
+        // set less than imidate
+        controls->ALUOp = 2;
+        controls->RegWrite = 1;
+        controls->ALUSrc = 1;
+        break;
+    case 0xb:
+        // set less than immediate unsiged
+        controls->ALUOp = 3;
+        controls->ALUSrc = 1;
+        controls->RegWrite = 1;
+        break;
+    case 0x2:
+        // jump
+        controls->ALUOp = 2;
+        controls->ALUSrc = 2;
+        controls->RegDst = 2;
+        controls->Jump = 1;
+        controls->Branch = 2;
+        controls->MemtoReg = 2;
         break;
     default:
         return 1; // illegal intruction encountered
@@ -195,13 +170,15 @@ void read_register(unsigned r1, unsigned r2, unsigned *Reg, unsigned *data1, uns
 /* 10 Points */
 void sign_extend(unsigned offset, unsigned *extended_value)
 {
-    if (offset & 0x8000)
+    if (offset & 0x8000) // check sign bit
     {
-        *extended_value = offset | 0xFFFF0000; // Sign extend negative value
+        // sign extend negative value
+        *extended_value = offset | 0xFFFF0000;
     }
     else
     {
-        *extended_value = offset; // Sign extend positive value
+        // sign extend positive value
+        *extended_value = offset & 0x0000FFFF;
     }
 }
 
@@ -209,19 +186,59 @@ void sign_extend(unsigned offset, unsigned *extended_value)
 /* 10 Points */
 int ALU_operations(unsigned data1, unsigned data2, unsigned extended_value, unsigned funct, char ALUOp, char ALUSrc, unsigned *ALUresult, char *Zero)
 {
-    unsigned A = data1;
-    unsigned B;
-    if (ALUSrc)
+    unsigned ALUcontrol = ALUOp;
+
+    if (ALUOp < 0 || ALUOp > 7)
     {
-        B = extended_value;
-    }
-    else
-    {
-        B = data2;
+        return 1; // halt condition (invalid instruction)
     }
 
-    ALU(A, B, ALUOp, ALUresult, Zero);
+    // if r-type
+    if (ALUOp == 7)
+    {
+        switch (funct)
+        {
+        case 0x20:
+            // add
+            ALUcontrol = 0;
+            break;
+        case 0x22:
+            // subtract
+            ALUcontrol = 1;
+            break;
+        case 0x2a:
+            // A < B
+            ALUcontrol = 2;
+            break;
+        case 0x2b:
+            // unsigned A < unsigned B
+            ALUcontrol = 3;
+            break;
+        case 0x24:
+            // AND operator
+            ALUcontrol = 4;
+            break;
+        case 0x25:
+            // OR operator
+            ALUcontrol = 5;
+            break;
+        case 7: // fix
+            // shift left 16 bits
+            ALUcontrol = 6;
+            break;
+        case 8: // fix
+            // NOT opertor
+            ALUcontrol = 7;
+            break;
+        default:
+            break; // halt condition
+        }
 
+        // if 2nd ALU input comes from sign extend unit, set second data to extended value
+        unsigned B = (ALUSrc == 1) ? extended_value : data2;
+
+        ALU(data1, B, ALUcontrol, ALUresult, Zero);
+    }
     return 0;
 }
 
